@@ -1,0 +1,2 @@
+bool flag = true;
+flag = 10;

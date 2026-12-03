@@ -1,0 +1,2 @@
+bool flag = true;
+int a = flag + 5;

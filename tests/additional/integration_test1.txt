@@ -1,0 +1,19 @@
+int a = 10;
+int b = 5;
+int result = 0;
+bool flag = true;
+
+result = a + b * 2;
+
+if (result > 15) {
+    print(result);
+} else {
+    print(a);
+}
+
+while (b > 0) {
+    b = b - 1;
+}
+
+print(b);
+print(flag);

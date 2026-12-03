@@ -65,4 +65,30 @@ invalid.txt
 
 # AST testing and temporary backup
 control_test.txt
+
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Frontend build output
+frontend/dist/
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Temporary and log files
+*.tmp
+*.log
+*.dmp
+
+# Local temporary files
+/temp/
 src/parser/parser_backup.y

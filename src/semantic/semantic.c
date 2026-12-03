@@ -94,9 +94,10 @@ static const char *checkExpression(ASTNode *node)
                 strcmp(right, "unknown") == 0)
                 return "bool";
 
-            if (strcmp(left, right) != 0 ||
-                (strcmp(left, "int") != 0 &&
-                 strcmp(left, "float") != 0)) {
+            if ((strcmp(left, "int") != 0 &&
+                 strcmp(left, "float") != 0) ||
+                (strcmp(right, "int") != 0 &&
+                 strcmp(right, "float") != 0)) {
                 printf("Semantic Error at line %d: Relational operators require compatible numeric operands\n",
                        node->line_number);
                 semanticErrors++;
