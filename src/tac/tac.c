@@ -22,11 +22,12 @@ typedef struct Variable {
 
 static Variable *variables = NULL;
 
+/* Generate temporary names and labels */
 static char *newName(const char *prefix, int number)
 {
     char buffer[30];
 
-    sprintf(buffer, "%s%d", prefix, number);
+    snprintf(buffer, sizeof(buffer), "%s%d", prefix, number);
 
     return strdup(buffer);
 }
@@ -41,14 +42,19 @@ static char *newLabel(void)
     return newName("L", ++labelCount);
 }
 
+/* Enter a new TAC scope */
 static void enterTACScope(void)
 {
-    if (scopeDepth < 100) {
-        currentScope = ++scopeCount;
-        scopeStack[scopeDepth++] = currentScope;
+    if (scopeDepth >= 100) {
+        fprintf(stderr, "TAC Error: Maximum scope depth exceeded\n");
+        return;
     }
+
+    currentScope = ++scopeCount;
+    scopeStack[scopeDepth++] = currentScope;
 }
 
+/* Exit current TAC scope */
 static void exitTACScope(void)
 {
     if (scopeDepth == 0)
@@ -70,11 +76,13 @@ static void exitTACScope(void)
     }
 
     scopeDepth--;
+
     currentScope = scopeDepth > 0
         ? scopeStack[scopeDepth - 1]
         : 0;
 }
 
+/* Resolve variable names according to active scope */
 static char *resolveName(const char *name)
 {
     Variable *var = variables;
@@ -89,12 +97,15 @@ static char *resolveName(const char *name)
     return strdup(name);
 }
 
+/* Register a variable in current scope */
 static void declareVariable(const char *name)
 {
     Variable *var = malloc(sizeof(Variable));
 
-    if (var == NULL)
-        return;
+    if (var == NULL) {
+        fprintf(stderr, "TAC Error: Memory allocation failed\n");
+        exit(EXIT_FAILURE);
+    }
 
     var->name = strdup(name);
 
@@ -103,10 +114,19 @@ static void declareVariable(const char *name)
     } else {
         char buffer[256];
 
-        snprintf(buffer, sizeof(buffer), "%s_scope%d",
-                 name, currentScope);
+        snprintf(buffer, sizeof(buffer),
+                 "%s_scope%d", name, currentScope);
 
         var->tacName = strdup(buffer);
+    }
+
+    if (var->name == NULL || var->tacName == NULL) {
+        free(var->name);
+        free(var->tacName);
+        free(var);
+
+        fprintf(stderr, "TAC Error: Memory allocation failed\n");
+        exit(EXIT_FAILURE);
     }
 
     var->scope = currentScope;
@@ -114,12 +134,13 @@ static void declareVariable(const char *name)
     variables = var;
 }
 
+/* Generate expression TAC */
 static char *generateExpression(ASTNode *node)
 {
     if (node == NULL)
         return strdup("");
 
-            if (node->type == NODE_IDENTIFIER)
+    if (node->type == NODE_IDENTIFIER)
         return resolveName(node->value);
 
     if (node->type == NODE_INTEGER ||
@@ -131,9 +152,11 @@ static char *generateExpression(ASTNode *node)
         char *operand = generateExpression(node->left);
         char *temp = newTemp();
 
-        printf("%s = %s%s\n", temp, node->value, operand);
+        printf("%s = %s%s\n",
+               temp, node->value, operand);
 
         free(operand);
+
         return temp;
     }
 
@@ -164,6 +187,7 @@ static void generateList(ASTNode *node)
     }
 }
 
+/* Generate TAC for statements */
 static void generateStatement(ASTNode *node)
 {
     if (node == NULL)
@@ -172,36 +196,46 @@ static void generateStatement(ASTNode *node)
     switch (node->type) {
 
         case NODE_DECLARATION: {
-    declareVariable(node->left->value);
+            if (node->left == NULL)
+                break;
 
-    if (node->right != NULL) {
-        char *value = generateExpression(node->right);
-        char *name = resolveName(node->left->value);
+            declareVariable(node->left->value);
 
-        printf("%s = %s\n", name, value);
+            if (node->right != NULL) {
+                char *value = generateExpression(node->right);
+                char *name = resolveName(node->left->value);
 
-        free(name);
-        free(value);
-    }
-    break;
-}
+                printf("%s = %s\n", name, value);
 
-      case NODE_ASSIGNMENT: {
-    char *value = generateExpression(node->right);
-    char *name = resolveName(node->left->value);
+                free(name);
+                free(value);
+            }
 
-    printf("%s = %s\n", name, value);
+            break;
+        }
 
-    free(name);
-    free(value);
-    break;
-}
+        case NODE_ASSIGNMENT: {
+            if (node->left == NULL)
+                break;
+
+            char *value = generateExpression(node->right);
+            char *name = resolveName(node->left->value);
+
+            printf("%s = %s\n", name, value);
+
+            free(name);
+            free(value);
+
+            break;
+        }
 
         case NODE_PRINT: {
             char *value = generateExpression(node->left);
 
             printf("print %s\n", value);
+
             free(value);
+
             break;
         }
 
@@ -210,28 +244,36 @@ static void generateStatement(ASTNode *node)
             char *elseLabel = newLabel();
             char *endLabel = NULL;
 
-            printf("ifFalse %s goto %s\n", condition, elseLabel);
+            printf("ifFalse %s goto %s\n",
+                   condition, elseLabel);
+
             free(condition);
 
-            generateStatement(node->right);
+            if (node->right != NULL)
+                generateStatement(node->right);
 
             if (node->value != NULL &&
                 strcmp(node->value, "if-else") == 0) {
+
                 endLabel = newLabel();
 
                 printf("goto %s\n", endLabel);
                 printf("%s:\n", elseLabel);
 
-                if (node->right != NULL)
+                if (node->right != NULL &&
+                    node->right->next != NULL) {
                     generateStatement(node->right->next);
+                }
 
                 printf("%s:\n", endLabel);
+
                 free(endLabel);
             } else {
                 printf("%s:\n", elseLabel);
             }
 
             free(elseLabel);
+
             break;
         }
 
@@ -243,27 +285,53 @@ static void generateStatement(ASTNode *node)
 
             char *condition = generateExpression(node->left);
 
-            printf("ifFalse %s goto %s\n", condition, endLabel);
+            printf("ifFalse %s goto %s\n",
+                   condition, endLabel);
+
             free(condition);
 
-            generateStatement(node->right);
+            if (node->right != NULL)
+                generateStatement(node->right);
 
             printf("goto %s\n", startLabel);
             printf("%s:\n", endLabel);
 
             free(startLabel);
             free(endLabel);
+
             break;
         }
 
-        case NODE_BLOCK:
-    enterTACScope();
-    generateList(node->left);
-    exitTACScope();
-    break;
+        case NODE_BLOCK: {
+            int previousDepth = scopeDepth;
+
+            enterTACScope();
+
+            if (scopeDepth > previousDepth) {
+                generateList(node->left);
+                exitTACScope();
+            } else {
+                generateList(node->left);
+            }
+
+            break;
+        }
+
+        /* These nodes are handled by expression generation
+           or by the top-level program traversal. */
+
+        case NODE_PROGRAM:
+        case NODE_BINARY:
+        case NODE_UNARY:
+        case NODE_IDENTIFIER:
+        case NODE_INTEGER:
+        case NODE_FLOAT:
+        case NODE_BOOLEAN:
+            break;
     }
 }
 
+/* Free all active TAC variables */
 static void clearTACVariables(void)
 {
     while (variables != NULL) {
@@ -280,6 +348,7 @@ static void clearTACVariables(void)
     scopeDepth = 0;
 }
 
+/* Main TAC generation function */
 void generateTAC(ASTNode *root)
 {
     clearTACVariables();
@@ -296,4 +365,3 @@ void generateTAC(ASTNode *root)
 
     clearTACVariables();
 }
-

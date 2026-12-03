@@ -7,7 +7,9 @@ typedef struct Symbol {
     char *type;
     int scope_level;
     int line_number;
+
     struct Symbol *next;
+    struct Symbol *all_next;
 } Symbol;
 
 typedef struct Scope {

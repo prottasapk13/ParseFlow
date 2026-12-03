@@ -5,6 +5,7 @@
 #include "symbol_table.h"
 
 static Scope *currentScope = NULL;
+static Symbol *allSymbols = NULL;
 
 void initSymbolTable(void)
 {
@@ -18,10 +19,15 @@ void initSymbolTable(void)
     currentScope->level = 0;
     currentScope->symbols = NULL;
     currentScope->parent = NULL;
+
+    allSymbols = NULL;
 }
 
 void enterScope(void)
 {
+    if (currentScope == NULL)
+        return;
+
     Scope *newScope = malloc(sizeof(Scope));
 
     if (newScope == NULL) {
@@ -42,15 +48,12 @@ void exitScope(void)
         return;
 
     Scope *oldScope = currentScope;
-    Symbol *symbol = oldScope->symbols;
 
-    while (symbol != NULL) {
-        Symbol *next = symbol->next;
-        free(symbol->name);
-        free(symbol->type);
-        free(symbol);
-        symbol = next;
-    }
+    /*
+       Do not free symbols here.
+       They are preserved in allSymbols
+       for the final Symbol Table report.
+    */
 
     currentScope = oldScope->parent;
     free(oldScope);
@@ -61,6 +64,7 @@ int insertSymbol(const char *name, const char *type, int line)
     if (currentScope == NULL)
         return 0;
 
+    /* Check duplicate declaration in current scope */
     Symbol *existing = currentScope->symbols;
 
     while (existing != NULL) {
@@ -79,17 +83,37 @@ int insertSymbol(const char *name, const char *type, int line)
 
     newSymbol->name = strdup(name);
     newSymbol->type = strdup(type);
+
+    if (newSymbol->name == NULL || newSymbol->type == NULL) {
+        free(newSymbol->name);
+        free(newSymbol->type);
+        free(newSymbol);
+
+        printf("Memory allocation failed!\n");
+        exit(1);
+    }
+
     newSymbol->scope_level = currentScope->level;
     newSymbol->line_number = line;
 
+    /* Link to the current scope */
     newSymbol->next = currentScope->symbols;
     currentScope->symbols = newSymbol;
+
+    /* Link to the complete symbol history */
+    newSymbol->all_next = allSymbols;
+    allSymbols = newSymbol;
 
     return 1;
 }
 
 Symbol *lookupSymbol(const char *name)
 {
+    /*
+       Search only active scopes.
+       Symbols from exited scopes are not accessible.
+    */
+
     Scope *scope = currentScope;
 
     while (scope != NULL) {
@@ -111,47 +135,52 @@ Symbol *lookupSymbol(const char *name)
 void printSymbolTable(void)
 {
     printf("\nSymbol Table\n");
-    printf("---------------------------------------------\n");
+    printf("------------------------------------------------\n");
     printf("%-15s %-10s %-10s %-10s\n",
            "Name", "Type", "Scope", "Line");
-    printf("---------------------------------------------\n");
+    printf("------------------------------------------------\n");
 
-    Scope *scope = currentScope;
+    /*
+       Print every declared symbol,
+       including symbols from exited scopes.
+    */
 
-    while (scope != NULL) {
-        Symbol *symbol = scope->symbols;
+    Symbol *symbol = allSymbols;
 
-        while (symbol != NULL) {
-            printf("%-15s %-10s %-10d %-10d\n",
-                   symbol->name,
-                   symbol->type,
-                   symbol->scope_level,
-                   symbol->line_number);
+    while (symbol != NULL) {
+        printf("%-15s %-10s %-10d %-10d\n",
+               symbol->name,
+               symbol->type,
+               symbol->scope_level,
+               symbol->line_number);
 
-            symbol = symbol->next;
-        }
-
-        scope = scope->parent;
+        symbol = symbol->all_next;
     }
 
-    printf("---------------------------------------------\n");
+    printf("------------------------------------------------\n");
 }
 
 void freeSymbolTable(void)
 {
+    /* Free all active scope structures */
     while (currentScope != NULL) {
         Scope *parent = currentScope->parent;
-        Symbol *symbol = currentScope->symbols;
-
-        while (symbol != NULL) {
-            Symbol *next = symbol->next;
-            free(symbol->name);
-            free(symbol->type);
-            free(symbol);
-            symbol = next;
-        }
-
         free(currentScope);
         currentScope = parent;
     }
+
+    /* Free every symbol exactly once */
+    Symbol *symbol = allSymbols;
+
+    while (symbol != NULL) {
+        Symbol *next = symbol->all_next;
+
+        free(symbol->name);
+        free(symbol->type);
+        free(symbol);
+
+        symbol = next;
+    }
+
+    allSymbols = NULL;
 }

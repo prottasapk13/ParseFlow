@@ -6,6 +6,11 @@
 
 static int semanticErrors = 0;
 
+static int isNumeric(const char *type)
+{
+    return strcmp(type, "int") == 0 ||
+           strcmp(type, "float") == 0;
+}
 
 static const char *checkExpression(ASTNode *node)
 {
@@ -47,8 +52,7 @@ static const char *checkExpression(ASTNode *node)
             return "bool";
         }
 
-        if (strcmp(type, "int") != 0 &&
-            strcmp(type, "float") != 0 &&
+        if (!isNumeric(type) &&
             strcmp(type, "unknown") != 0) {
             printf("Semantic Error at line %d: Unary minus requires a number\n",
                    node->line_number);
@@ -80,11 +84,16 @@ static const char *checkExpression(ASTNode *node)
                 strcmp(right, "unknown") == 0)
                 return "bool";
 
-            if (strcmp(left, right) != 0) {
+            int compatible =
+                (strcmp(left, right) == 0) ||
+                (isNumeric(left) && isNumeric(right));
+
+            if (!compatible) {
                 printf("Semantic Error at line %d: Equality operators require operands of compatible types\n",
                        node->line_number);
                 semanticErrors++;
             }
+
             return "bool";
         }
 
@@ -94,22 +103,22 @@ static const char *checkExpression(ASTNode *node)
                 strcmp(right, "unknown") == 0)
                 return "bool";
 
-            if ((strcmp(left, "int") != 0 &&
-                 strcmp(left, "float") != 0) ||
-                (strcmp(right, "int") != 0 &&
-                 strcmp(right, "float") != 0)) {
+            if (!isNumeric(left) || !isNumeric(right)) {
                 printf("Semantic Error at line %d: Relational operators require compatible numeric operands\n",
                        node->line_number);
                 semanticErrors++;
             }
+
             return "bool";
         }
 
-        if (strcmp(left, "bool") == 0 ||
-            strcmp(right, "bool") == 0) {
-            printf("Semantic Error at line %d: Arithmetic operators require numeric operands\n",
-                   node->line_number);
-            semanticErrors++;
+        if (!isNumeric(left) || !isNumeric(right)) {
+            if (strcmp(left, "unknown") != 0 &&
+                strcmp(right, "unknown") != 0) {
+                printf("Semantic Error at line %d: Arithmetic operators require numeric operands\n",
+                       node->line_number);
+                semanticErrors++;
+            }
             return "unknown";
         }
 
@@ -128,16 +137,11 @@ static const char *checkExpression(ASTNode *node)
             strcmp(right, "float") == 0)
             return "float";
 
-        return left;
+        return "int";
     }
 
     return "unknown";
 }
-
-
-
-     
-       
 
 static void analyzeList(ASTNode *node);
 
@@ -265,6 +269,6 @@ int analyzeSemantics(ASTNode *root)
 
     printSymbolTable();
     freeSymbolTable();
-    
-     return semanticErrors;
+
+    return semanticErrors;
 }
